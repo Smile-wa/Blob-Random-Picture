@@ -9,6 +9,19 @@ import ThemeToggle from '@/components/ThemeToggle';
 import { useScrollLock } from '@/hooks/useScrollLock';
 import type { TypedImage, SortMode } from '@/types';
 
+type CategoryMode = 'all' | 'mobile' | 'pc';
+
+const CATEGORY_OPTIONS: { value: CategoryMode; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'mobile', label: '手机壁纸' },
+  { value: 'pc', label: '电脑壁纸' },
+];
+
+const CATEGORY_TYPE: Record<Exclude<CategoryMode, 'all'>, TypedImage['type']> = {
+  mobile: 'Mobile',
+  pc: 'PC',
+};
+
 const BATCH_SIZE = 40;
 
 const SORT_OPTIONS: { value: SortMode; label: string }[] = [
@@ -45,6 +58,7 @@ export default function GalleryClient({ initialImages }: GalleryClientProps) {
   const [mounted, setMounted] = useState(false);
   const [dynamicImages, setDynamicImages] = useState<TypedImage[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [category, setCategory] = useState<CategoryMode>('all');
   const [sortMode, setSortMode] = useState<SortMode>('random');
   const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
   const [selectedImage, setSelectedImage] = useState<TypedImage | null>(null);
@@ -84,21 +98,37 @@ export default function GalleryClient({ initialImages }: GalleryClientProps) {
     return () => { cancelled = true; };
   }, []);
 
-  // 搜索过滤 + 排序（未挂载时保持原始顺序，确保 SSR 确定性）
+  // 合并静态 + 动态图库
+  const allImages = useMemo(() => [...(initialImages || []), ...dynamicImages], [initialImages, dynamicImages]);
+
+  // 搜索过滤
+  const searchedImages = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allImages;
+    return allImages.filter(img => img.src.toLowerCase().includes(q));
+  }, [allImages, searchQuery]);
+
+  // 各分类数量（随搜索变化）
+  const categoryCounts = useMemo(() => ({
+    all: searchedImages.length,
+    mobile: searchedImages.filter(img => img.type === 'Mobile').length,
+    pc: searchedImages.filter(img => img.type === 'PC').length,
+  }), [searchedImages]);
+
+  // 分类过滤 + 排序（未挂载时保持原始顺序，确保 SSR 确定性）
   const filteredImages = useMemo(() => {
-    let result = [...(initialImages || []), ...dynamicImages];
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      result = result.filter(img => img.src.toLowerCase().includes(q));
-    }
+    let result = category === 'all'
+      ? searchedImages
+      : searchedImages.filter(img => img.type === CATEGORY_TYPE[category]);
+    result = [...result];
     if (!mounted && sortMode === 'random') return result;
     return sortImages(result, sortMode);
-  }, [initialImages, dynamicImages, searchQuery, sortMode, mounted]);
+  }, [searchedImages, category, sortMode, mounted]);
 
-  // 搜索/排序变化时重置可见数量
+  // 搜索/分类/排序变化时重置可见数量
   useEffect(() => {
     setVisibleCount(BATCH_SIZE);
-  }, [searchQuery, sortMode]);
+  }, [searchQuery, category, sortMode]);
 
   // 渐进式加载：监听哨兵元素
   useEffect(() => {
@@ -283,18 +313,40 @@ export default function GalleryClient({ initialImages }: GalleryClientProps) {
               后台管理
             </Link>
           <span className="text-[10px] tracking-wider opacity-40 font-medium hidden sm:block shrink-0" aria-live="polite">
-            {filteredImages.length} / {initialImages.length}
+            {filteredImages.length} / {allImages.length}
           </span>
           <div className="ml-auto shrink-0">
             <ThemeToggle />
           </div>
+        </div>
+        {/* 分类切换 */}
+        <div className="flex items-center gap-1.5 px-4 md:px-6 pb-2 overflow-x-auto" role="tablist" aria-label="图片分类">
+          {CATEGORY_OPTIONS.map(opt => {
+            const active = category === opt.value;
+            return (
+              <button
+                key={opt.value}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setCategory(opt.value)}
+                className={`px-3 py-1 rounded-full text-[11px] whitespace-nowrap shrink-0 transition-colors border ${
+                  active
+                    ? 'bg-neutral-900 text-white border-neutral-900 dark:bg-white dark:text-black dark:border-white'
+                    : 'bg-neutral-100 text-neutral-600 border-neutral-200 hover:opacity-70 dark:bg-neutral-800 dark:text-neutral-300 dark:border-white/10'
+                }`}
+              >
+                {opt.label}
+                <span className={`ml-1 tabular-nums ${active ? 'opacity-60' : 'opacity-40'}`}>{categoryCounts[opt.value]}</span>
+              </button>
+            );
+          })}
         </div>
       </header>
 
       {/* Grid */}
       <main
         ref={gridRef}
-        className="pt-[60px] px-3 md:px-4 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] auto-rows-[130px] md:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] md:auto-rows-[160px] grid-flow-dense gap-2.5 pb-20 max-w-[2000px] mx-auto"
+        className="pt-[92px] px-3 md:px-4 grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] auto-rows-[130px] md:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] md:auto-rows-[160px] grid-flow-dense gap-2.5 pb-20 max-w-[2000px] mx-auto"
         role="list"
         aria-label="图片列表"
       >
@@ -312,13 +364,21 @@ export default function GalleryClient({ initialImages }: GalleryClientProps) {
       {filteredImages.length === 0 && (
         <div className="flex flex-col items-center justify-center py-32 gap-4">
           <span className="text-4xl opacity-20">🔍</span>
-          <p className="text-sm opacity-40">未找到匹配 &ldquo;{searchQuery}&rdquo; 的图片</p>
-          <button
-            onClick={() => setSearchQuery('')}
-            className="text-xs underline opacity-50 hover:opacity-100 transition-opacity"
-          >
-            清除搜索
-          </button>
+          <p className="text-sm opacity-40">
+            {searchQuery.trim()
+              ? <>未找到匹配 &ldquo;{searchQuery}&rdquo; 的图片</>
+              : category !== 'all'
+                ? `暂无${CATEGORY_OPTIONS.find(o => o.value === category)?.label}`
+                : '暂无图片'}
+          </p>
+          {searchQuery.trim() && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="text-xs underline opacity-50 hover:opacity-100 transition-opacity"
+            >
+              清除搜索
+            </button>
+          )}
         </div>
       )}
 
