@@ -4,6 +4,9 @@ node_modules/
 # Generated files
 src/lib/images-metadata.json
 public/images/.thumbnails/
+public/images/thumbnails/
+edge-functions/api/images-data.js
+out/
 
 # OS files
 .DS_Store

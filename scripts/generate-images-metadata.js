@@ -5,6 +5,7 @@ const { imageSize } = require('image-size');
 
 const isImage = (filename) => /\.(jpg|jpeg|png|gif|webp|bmp|tiff)$/i.test(filename);
 const SKIP_FILES = new Set(['index.html', 'notfound.jpg']);
+const SKIP_DIRS = new Set(['.thumbnails', 'thumbnails']);
 const CONCURRENCY = 8;
 
 /**
@@ -36,7 +37,7 @@ async function collectImageFiles(rootDir) {
   async function walk(dir) {
     const entries = await fsp.readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
-      if (entry.name === '.thumbnails') continue;
+      if (SKIP_DIRS.has(entry.name)) continue;
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         await walk(fullPath);
@@ -96,7 +97,7 @@ async function processImage(filePath, rootDir, thumbDir) {
 
   return {
     src: relativePath,
-    thumb: hasThumb ? `.thumbnails/${thumbFileName}` : null,
+    thumb: hasThumb ? `thumbnails/${thumbFileName}` : null,
     width: dimensions.width,
     height: dimensions.height,
     size,
@@ -106,7 +107,8 @@ async function processImage(filePath, rootDir, thumbDir) {
 
 async function generateMetadata() {
   const rootDir = path.join(process.cwd(), 'public', 'images');
-  const thumbDir = path.join(rootDir, '.thumbnails');
+  // 使用非点号开头的目录名，避免部分静态托管环境忽略 dotfile 导致缩略图 404
+  const thumbDir = path.join(rootDir, 'thumbnails');
 
   if (!fs.existsSync(rootDir)) {
     console.error('❌ public/images directory not found');
@@ -150,6 +152,13 @@ async function generateMetadata() {
   await fsp.writeFile(outputPath, JSON.stringify(metadata, null, 2));
   console.log(`✅ Metadata generated: ${pc.length} PC, ${mobile.length} Mobile${errorCount ? `, ${errorCount} errors` : ''}`);
   console.log(`📂 Saved to: ${outputPath}`);
+
+  // 同步生成 EdgeOne Edge Function 用的数据模块（edge-functions 仅支持 ES Modules）
+  const edgeDataPath = path.join(process.cwd(), 'edge-functions', 'api', 'images-data.js');
+  const edgeData = `// 本文件由 scripts/generate-images-metadata.js 自动生成，请勿手动编辑\n// 生成时间: ${metadata.updatedAt}\nexport const IMAGES = ${JSON.stringify({ pc, mobile })};\n`;
+  await fsp.mkdir(path.dirname(edgeDataPath), { recursive: true });
+  await fsp.writeFile(edgeDataPath, edgeData);
+  console.log(`📂 Edge function data saved to: ${edgeDataPath}`);
 }
 
 generateMetadata()

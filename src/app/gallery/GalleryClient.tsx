@@ -43,6 +43,7 @@ interface GalleryClientProps {
 
 export default function GalleryClient({ initialImages }: GalleryClientProps) {
   const [mounted, setMounted] = useState(false);
+  const [dynamicImages, setDynamicImages] = useState<TypedImage[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('random');
   const [visibleCount, setVisibleCount] = useState(BATCH_SIZE);
@@ -66,16 +67,33 @@ export default function GalleryClient({ initialImages }: GalleryClientProps) {
     setMounted(true);
   }, []);
 
+  // 挂载后拉取 Blob 动态上传的图片，与静态图库合并展示
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/images')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const dynamic: TypedImage[] = [
+          ...(data.dynamic?.pc || []).map((img: Omit<TypedImage, 'type'>) => ({ ...img, type: 'PC' as const })),
+          ...(data.dynamic?.mobile || []).map((img: Omit<TypedImage, 'type'>) => ({ ...img, type: 'Mobile' as const })),
+        ];
+        if (dynamic.length > 0) setDynamicImages(dynamic);
+      })
+      .catch(() => { /* Blob 接口不可用时仅展示静态图库 */ });
+    return () => { cancelled = true; };
+  }, []);
+
   // 搜索过滤 + 排序（未挂载时保持原始顺序，确保 SSR 确定性）
   const filteredImages = useMemo(() => {
-    let result = initialImages || [];
+    let result = [...(initialImages || []), ...dynamicImages];
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
       result = result.filter(img => img.src.toLowerCase().includes(q));
     }
     if (!mounted && sortMode === 'random') return result;
     return sortImages(result, sortMode);
-  }, [initialImages, searchQuery, sortMode, mounted]);
+  }, [initialImages, dynamicImages, searchQuery, sortMode, mounted]);
 
   // 搜索/排序变化时重置可见数量
   useEffect(() => {

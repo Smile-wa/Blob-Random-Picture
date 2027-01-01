@@ -12,6 +12,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@edgeone/pages-blob": "^0.0.21",
     "@gsap/react": "^2.1.2",
     "@tailwindcss/postcss": "^4.1.18",
     "autoprefixer": "^10.4.23",
