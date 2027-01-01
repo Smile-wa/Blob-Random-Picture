@@ -270,6 +270,12 @@ export default function GalleryClient({ initialImages }: GalleryClientProps) {
               <option key={opt.value} value={opt.value} className="bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white">{opt.label}</option>
             ))}
           </select>
+          <Link
+            href="/admin"
+            className="px-2.5 py-1.5 rounded-md bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white whitespace-nowrap hover:opacity-70 transition-opacity shrink-0"
+          >
+            后台管理
+          </Link>
           <span className="text-[10px] tracking-wider opacity-40 font-medium hidden sm:block shrink-0" aria-live="polite">
             {filteredImages.length} / {initialImages.length}
           </span>
@@ -443,7 +449,7 @@ export default function GalleryClient({ initialImages }: GalleryClientProps) {
       )}
 
       <footer className="p-12 text-center opacity-40 text-sm border-t border-neutral-200 dark:border-white/5">
-        <p>© {new Date().getFullYear()} <a href="https://tianhw.top" target="_blank" rel="noopener noreferrer" className="text-inherit no-underline hover:opacity-100 transition-colors">THW</a>. Powered by EdgeOne Pages · <Link href="/admin" className="text-inherit no-underline hover:opacity-100 transition-colors">管理</Link></p>
+        <p>© {new Date().getFullYear()} <a href="https://tianhw.top" target="_blank" rel="noopener noreferrer" className="text-inherit no-underline hover:opacity-100 transition-colors">THW</a>. Powered by EdgeOne Pages</p>
       </footer>
     </div>
   );
