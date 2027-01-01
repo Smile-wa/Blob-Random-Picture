@@ -108,6 +108,8 @@ export default function HomeClient({ images }) {
       <footer className="fixed bottom-8 left-0 right-0 z-20 flex flex-col items-center gap-2 opacity-60 hover:opacity-100 transition-opacity duration-500">
         <div className="flex items-center gap-4 text-[10px] font-bold tracking-[0.2em] uppercase text-white">
           <a href="https://tianhw.top" target="_blank" rel="noopener noreferrer" className="text-inherit no-underline hover:text-white transition-colors">THW</a>
+          <span className="text-white/30">·</span>
+          <Link href="/admin" className="text-inherit no-underline hover:text-white transition-colors">管理</Link>
         </div>
         <div className="text-[9px] text-white/30 font-medium">
           © {new Date().getFullYear()} Powered by EdgeOne Pages
