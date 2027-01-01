@@ -14,7 +14,7 @@ interface UploadTask {
   message: string;
 }
 
-const TOKEN_STORAGE_KEY = 'admin_token';
+const PASSWORD_STORAGE_KEY = 'admin_password';
 const STATUS_LABELS: Record<UploadTask['status'], string> = {
   pending: '等待中',
   signing: '申请直传',
@@ -30,8 +30,8 @@ function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
-function authHeaders(token: string): HeadersInit {
-  return { 'Content-Type': 'application/json', 'x-admin-token': token };
+function authHeaders(password: string): HeadersInit {
+  return { 'Content-Type': 'application/json', 'x-admin-password': password };
 }
 
 // 浏览器端读取图片宽高（边缘函数无法解析图片尺寸，上传时计算并登记）
@@ -42,8 +42,26 @@ async function readDimensions(file: File): Promise<{ width: number; height: numb
   return dims;
 }
 
+// 向服务端校验密码
+async function verifyPassword(password: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/verify', { method: 'POST', headers: authHeaders(password) });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) return { ok: true };
+    return { ok: false, error: data.error || (res.status === 401 ? '密码错误' : `校验失败 (HTTP ${res.status})`) };
+  } catch (_) {
+    return { ok: false, error: '网络错误，无法校验密码' };
+  }
+}
+
 export default function AdminClient() {
-  const [token, setToken] = useState('');
+  // 认证状态：null = 正在校验本地已存密码；false = 未通过，显示密码输入页；true = 已进入
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authChecking, setAuthChecking] = useState(false);
+
+  const [password, setPassword] = useState('');
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const [dynamicImages, setDynamicImages] = useState<TypedImage[]>([]);
   const [listLoading, setListLoading] = useState(false);
@@ -53,17 +71,58 @@ export default function AdminClient() {
 
   useScrollLock(false);
 
+  // 进入页面时：本地有已存密码则向服务端校验，通过则直接进入
   useEffect(() => {
-    try {
-      setToken(localStorage.getItem(TOKEN_STORAGE_KEY) || '');
-    } catch (_) { /* localStorage 不可用 */ }
+    let cancelled = false;
+    (async () => {
+      let saved = '';
+      try { saved = localStorage.getItem(PASSWORD_STORAGE_KEY) || ''; } catch (_) {}
+      if (!saved) {
+        if (!cancelled) setAuthed(false);
+        return;
+      }
+      const result = await verifyPassword(saved);
+      if (cancelled) return;
+      if (result.ok) {
+        setPassword(saved);
+        setAuthed(true);
+      } else {
+        try { localStorage.removeItem(PASSWORD_STORAGE_KEY); } catch (_) {}
+        setAuthed(false);
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
-  const saveToken = (value: string) => {
-    setToken(value);
-    try {
-      localStorage.setItem(TOKEN_STORAGE_KEY, value);
-    } catch (_) { /* ignore */ }
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const pw = passwordInput.trim();
+    if (!pw) {
+      setAuthError('请输入密码');
+      return;
+    }
+    setAuthChecking(true);
+    setAuthError('');
+    const result = await verifyPassword(pw);
+    setAuthChecking(false);
+    if (result.ok) {
+      try { localStorage.setItem(PASSWORD_STORAGE_KEY, pw); } catch (_) {}
+      setPassword(pw);
+      setPasswordInput('');
+      setAuthed(true);
+    } else {
+      setAuthError(result.error || '密码错误');
+    }
+  };
+
+  const handleLogout = () => {
+    try { localStorage.removeItem(PASSWORD_STORAGE_KEY); } catch (_) {}
+    setPassword('');
+    setTasks([]);
+    setDynamicImages([]);
+    setNotice('');
+    setAuthError('');
+    setAuthed(false);
   };
 
   const refreshDynamicList = useCallback(async () => {
@@ -86,8 +145,8 @@ export default function AdminClient() {
   }, []);
 
   useEffect(() => {
-    refreshDynamicList();
-  }, [refreshDynamicList]);
+    if (authed === true) refreshDynamicList();
+  }, [authed, refreshDynamicList]);
 
   const updateTask = (id: string, patch: Partial<UploadTask>) => {
     setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
@@ -98,13 +157,11 @@ export default function AdminClient() {
     setTasks((prev) => [...prev, { id, name: file.name, size: file.size, status: 'pending', message: '' }]);
 
     try {
-      if (!token) throw new Error('请先填写管理口令（ADMIN_TOKEN）');
-
       // 1. 申请预签名直传 URL
       updateTask(id, { status: 'signing' });
       const signRes = await fetch('/api/upload-sign', {
         method: 'POST',
-        headers: authHeaders(token),
+        headers: authHeaders(password),
         body: JSON.stringify({ name: file.name, contentType: file.type || 'application/octet-stream' }),
       });
       const signData = await signRes.json();
@@ -124,7 +181,7 @@ export default function AdminClient() {
       const dims = await readDimensions(file);
       const confirmRes = await fetch('/api/upload-confirm', {
         method: 'POST',
-        headers: authHeaders(token),
+        headers: authHeaders(password),
         body: JSON.stringify({ key: signData.key, width: dims.width, height: dims.height, size: file.size }),
       });
       const confirmData = await confirmRes.json();
@@ -155,7 +212,7 @@ export default function AdminClient() {
     try {
       const res = await fetch('/api/delete', {
         method: 'POST',
-        headers: authHeaders(token),
+        headers: authHeaders(password),
         body: JSON.stringify({ key }),
       });
       const data = await res.json();
@@ -166,9 +223,78 @@ export default function AdminClient() {
     }
   }
 
+  // 正在校验本地已存密码
+  if (authed === null) {
+    return (
+      <div className="min-h-[100dvh] bg-[#fafafa] dark:bg-black text-neutral-900 dark:text-white flex items-center justify-center">
+        <p className="text-xs tracking-[0.3em] uppercase opacity-40">验证中…</p>
+      </div>
+    );
+  }
+
+  // 未登录：密码输入页
+  if (!authed) {
+    return (
+      <div className="min-h-[100dvh] bg-[#fafafa] dark:bg-black text-neutral-900 dark:text-white flex items-center justify-center px-6 transition-colors duration-500">
+        <div className="fixed top-6 right-8 z-50">
+          <ThemeToggle />
+        </div>
+
+        <form
+          onSubmit={handleLogin}
+          className="w-full max-w-sm rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5 p-8"
+        >
+          <p className="text-[10px] tracking-[0.4em] uppercase text-neutral-500 dark:text-white/40 mb-2">EdgeOne Blob Storage</p>
+          <h1 className="text-2xl font-thin tracking-widest uppercase mb-6">后台管理</h1>
+
+          <label htmlFor="admin-password" className="block text-[10px] tracking-[0.3em] uppercase text-neutral-500 dark:text-white/40 mb-2">
+            管理密码
+          </label>
+          <input
+            id="admin-password"
+            type="password"
+            value={passwordInput}
+            onChange={(e) => setPasswordInput(e.target.value)}
+            placeholder="请输入管理密码"
+            autoFocus
+            className="w-full px-3 py-2 text-sm rounded-md border border-neutral-200 dark:border-white/10 bg-transparent focus:outline-none focus:border-neutral-400 dark:focus:border-white/30"
+          />
+          {authError && (
+            <p className="mt-2 text-[11px] text-red-500">{authError}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={authChecking}
+            className="mt-6 w-full py-2.5 rounded-md text-xs tracking-[0.3em] uppercase bg-neutral-900 text-white dark:bg-white dark:text-black hover:opacity-80 transition-opacity disabled:opacity-40"
+          >
+            {authChecking ? '验证中…' : '进入管理'}
+          </button>
+
+          <p className="mt-4 text-[10px] text-neutral-400 dark:text-white/30 leading-relaxed">
+            密码与 EdgeOne 控制台项目环境变量 <code>PASSWORD</code> 一致
+          </p>
+
+          <div className="mt-6 pt-4 border-t border-neutral-200 dark:border-white/10 text-center">
+            <Link href="/" className="text-[10px] tracking-widest uppercase text-neutral-400 dark:text-white/30 hover:text-neutral-900 dark:hover:text-white transition-colors">
+              返回首页
+            </Link>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // 已登录：管理界面
   return (
     <div className="min-h-[100dvh] bg-[#fafafa] dark:bg-black text-neutral-900 dark:text-white transition-colors duration-500">
-      <div className="fixed top-6 right-8 z-50">
+      <div className="fixed top-6 right-8 z-50 flex items-center gap-4">
+        <button
+          onClick={handleLogout}
+          className="text-[10px] tracking-widest uppercase text-neutral-500 dark:text-white/40 hover:text-neutral-900 dark:hover:text-white transition-colors"
+        >
+          退出
+        </button>
         <ThemeToggle />
       </div>
 
@@ -181,24 +307,6 @@ export default function AdminClient() {
             存量静态图片仍在 <code className="text-[10px]">public/images/</code>，随站点构建部署。
           </p>
         </header>
-
-        {/* 管理口令 */}
-        <section className="mb-8 p-5 rounded-lg border border-neutral-200 dark:border-white/10 bg-white dark:bg-white/5">
-          <label htmlFor="admin-token" className="block text-[10px] tracking-[0.3em] uppercase text-neutral-500 dark:text-white/40 mb-2">
-            管理口令（ADMIN_TOKEN）
-          </label>
-          <div className="flex gap-3">
-            <input
-              id="admin-token"
-              type="password"
-              value={token}
-              onChange={(e) => saveToken(e.target.value)}
-              placeholder="在 EdgeOne 控制台为项目配置环境变量 ADMIN_TOKEN"
-              className="flex-1 px-3 py-2 text-sm rounded-md border border-neutral-200 dark:border-white/10 bg-transparent focus:outline-none focus:border-neutral-400 dark:focus:border-white/30"
-            />
-          </div>
-          <p className="text-[10px] text-neutral-400 dark:text-white/30 mt-2">仅保存在本机浏览器中，用于请求上传/删除接口。</p>
-        </section>
 
         {/* 上传区 */}
         <section className="mb-10">

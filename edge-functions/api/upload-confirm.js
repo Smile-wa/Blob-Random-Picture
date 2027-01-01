@@ -4,7 +4,7 @@
  * 上传直传完成后的确认接口：把图片元数据（宽高、大小）
  * 写入 Blob 元数据文件，随机图 API 与图库据此纳管新图片。
  *
- * 鉴权：同 /api/upload-sign，需 ADMIN_TOKEN。
+ * 鉴权：同 /api/upload-sign，需 PASSWORD。
  */
 
 import { getStore } from '@edgeone/pages-blob';
@@ -21,11 +21,11 @@ function jsonResponse(data, status = 200) {
 }
 
 function checkAuth(request, env) {
-  const expected = env && env.ADMIN_TOKEN;
+  const expected = env && env.PASSWORD;
   if (!expected) {
-    return { ok: false, res: jsonResponse({ error: '服务端未配置 ADMIN_TOKEN 环境变量，请在 EdgeOne 控制台设置后重试' }, 503) };
+    return { ok: false, res: jsonResponse({ error: '服务端未配置 PASSWORD 环境变量，请在 EdgeOne 控制台设置后重试' }, 503) };
   }
-  const token = request.headers.get('x-admin-token') || '';
+  const token = request.headers.get('x-admin-password') || '';
   if (token !== expected) {
     return { ok: false, res: jsonResponse({ error: '鉴权失败，请检查管理口令' }, 401) };
   }

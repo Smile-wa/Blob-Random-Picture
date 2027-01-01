@@ -4,7 +4,7 @@
  * 删除 Blob 中的动态图片并同步更新元数据。
  * 仅允许删除 uploads/ 前缀的动态上传图片。
  *
- * 鉴权：同 /api/upload-sign，需 ADMIN_TOKEN。
+ * 鉴权：同 /api/upload-sign，需 PASSWORD。
  */
 
 import { getStore } from '@edgeone/pages-blob';
@@ -21,11 +21,11 @@ function jsonResponse(data, status = 200) {
 }
 
 function checkAuth(request, env) {
-  const expected = env && env.ADMIN_TOKEN;
+  const expected = env && env.PASSWORD;
   if (!expected) {
-    return { ok: false, res: jsonResponse({ error: '服务端未配置 ADMIN_TOKEN 环境变量，请在 EdgeOne 控制台设置后重试' }, 503) };
+    return { ok: false, res: jsonResponse({ error: '服务端未配置 PASSWORD 环境变量，请在 EdgeOne 控制台设置后重试' }, 503) };
   }
-  const token = request.headers.get('x-admin-token') || '';
+  const token = request.headers.get('x-admin-password') || '';
   if (token !== expected) {
     return { ok: false, res: jsonResponse({ error: '鉴权失败，请检查管理口令' }, 401) };
   }

@@ -94,7 +94,8 @@ pnpm dev
 
 - 静态图片随站点部署到 EdgeOne CDN；动态图片经边缘函数读取并写入边缘缓存
 - 访问 `/admin` 打开图片管理页：拖拽上传（浏览器直传 Blob）、查看与删除动态图片
-- 上传前需在 EdgeOne 控制台为项目配置环境变量 `ADMIN_TOKEN`，管理页填入相同口令即可
+- 访问 `/admin` 需先输入管理密码（与 EdgeOne 控制台项目环境变量 `PASSWORD` 一致），验证通过后方可进入
+- 密码正确后保存在本机浏览器，下次访问自动校验免重复输入；可随时点击页面右上角“退出”
 - 随机图 API 与图库会自动合并两种来源的图片
 
 ## API 参考
@@ -106,9 +107,10 @@ pnpm dev
 | `GET /api/random?type=mobile` | 随机竖屏图片 | `302` 重定向 |
 | `GET /api/random?redirect=false` | JSON 格式返回 | `{"url","width","height","size"}` |
 | `GET /api/images` | 全量图库元数据（静态 + 动态） | JSON |
-| `POST /api/upload-sign` | 签发 Blob 直传 URL（需口令） | JSON |
-| `POST /api/upload-confirm` | 登记上传图片元数据（需口令） | JSON |
-| `POST /api/delete` | 删除动态图片（需口令） | JSON |
+| `POST /api/verify` | 校验管理密码 | JSON |
+| `POST /api/upload-sign` | 签发 Blob 直传 URL（需密码） | JSON |
+| `POST /api/upload-confirm` | 登记上传图片元数据（需密码） | JSON |
+| `POST /api/delete` | 删除动态图片（需密码） | JSON |
 | `GET /gallery` | 图库页面 | HTML |
 | `GET /admin` | 图片管理页 | HTML |
 

@@ -4,8 +4,8 @@
  * 签发 Blob 预签名直传 URL。浏览器拿到 URL 后直接 PUT 文件到 Blob，
  * 字节流不经过函数（绕开函数 1MB Body 限制，支持大文件）。
  *
- * 鉴权：需在 EdgeOne 控制台配置环境变量 ADMIN_TOKEN，
- * 请求头携带 x-admin-token。
+ * 鉴权：需在 EdgeOne 控制台配置环境变量 PASSWORD，
+ * 请求头携带 x-admin-password。
  */
 
 import { getStore } from '@edgeone/pages-blob';
@@ -21,11 +21,11 @@ function jsonResponse(data, status = 200) {
 }
 
 function checkAuth(request, env) {
-  const expected = env && env.ADMIN_TOKEN;
+  const expected = env && env.PASSWORD;
   if (!expected) {
-    return { ok: false, res: jsonResponse({ error: '服务端未配置 ADMIN_TOKEN 环境变量，请在 EdgeOne 控制台设置后重试' }, 503) };
+    return { ok: false, res: jsonResponse({ error: '服务端未配置 PASSWORD 环境变量，请在 EdgeOne 控制台设置后重试' }, 503) };
   }
-  const token = request.headers.get('x-admin-token') || '';
+  const token = request.headers.get('x-admin-password') || '';
   if (token !== expected) {
     return { ok: false, res: jsonResponse({ error: '鉴权失败，请检查管理口令' }, 401) };
   }
