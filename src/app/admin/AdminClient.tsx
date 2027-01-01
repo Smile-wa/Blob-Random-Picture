@@ -289,6 +289,18 @@ export default function AdminClient() {
   return (
     <div className="min-h-[100dvh] bg-[#fafafa] dark:bg-black text-neutral-900 dark:text-white transition-colors duration-500">
       <div className="fixed top-6 right-8 z-50 flex items-center gap-4">
+        <Link
+          href="/"
+          className="text-[10px] tracking-widest uppercase text-neutral-500 dark:text-white/40 hover:text-neutral-900 dark:hover:text-white transition-colors"
+        >
+          返回首页
+        </Link>
+        <Link
+          href="/gallery"
+          className="text-[10px] tracking-widest uppercase text-neutral-500 dark:text-white/40 hover:text-neutral-900 dark:hover:text-white transition-colors"
+        >
+          返回图库
+        </Link>
         <button
           onClick={handleLogout}
           className="text-[10px] tracking-widest uppercase text-neutral-500 dark:text-white/40 hover:text-neutral-900 dark:hover:text-white transition-colors"

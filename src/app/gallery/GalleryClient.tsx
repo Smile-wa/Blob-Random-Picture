@@ -270,12 +270,18 @@ export default function GalleryClient({ initialImages }: GalleryClientProps) {
               <option key={opt.value} value={opt.value} className="bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white">{opt.label}</option>
             ))}
           </select>
-          <Link
-            href="/admin"
-            className="px-2.5 py-1.5 rounded-md bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white whitespace-nowrap hover:opacity-70 transition-opacity shrink-0"
-          >
-            后台管理
-          </Link>
+            <Link
+              href="/"
+              className="px-2.5 py-1.5 rounded-md bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white whitespace-nowrap hover:opacity-70 transition-opacity shrink-0"
+            >
+              返回首页
+            </Link>
+            <Link
+              href="/admin"
+              className="px-2.5 py-1.5 rounded-md bg-neutral-100 dark:bg-neutral-800 border border-neutral-200 dark:border-white/10 text-xs text-neutral-900 dark:text-white whitespace-nowrap hover:opacity-70 transition-opacity shrink-0"
+            >
+              后台管理
+            </Link>
           <span className="text-[10px] tracking-wider opacity-40 font-medium hidden sm:block shrink-0" aria-live="polite">
             {filteredImages.length} / {initialImages.length}
           </span>
