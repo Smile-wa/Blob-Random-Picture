@@ -61,13 +61,21 @@ export default async function onRequest({ request, env }) {
     }
 
     // 确认文件确实已上传到 Blob
-    const imageStore = getStore(IMAGE_STORE);
-    const exists = await imageStore.get(key, { type: 'arrayBuffer' });
+    // Blob 默认最终一致：直传刚完成时边缘缓存可能未同步，必须用强一致读取，
+    // 并做短暂重试兜底，避免误判“文件不存在”导致登记失败
+    const imageStore = getStore({ name: IMAGE_STORE, consistency: 'strong' });
+    let exists = null;
+    for (let attempt = 0; attempt < 3 && !exists; attempt++) {
+      exists = await imageStore.get(key, { type: 'arrayBuffer', consistency: 'strong' });
+      if (!exists && attempt < 2) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
     if (!exists) {
       return jsonResponse({ error: 'Blob 中未找到该文件，请先完成直传' }, 404);
     }
 
-    const metaStore = getStore(META_STORE);
+    const metaStore = getStore({ name: META_STORE, consistency: 'strong' });
     const meta = await readMetadata(metaStore);
 
     const entry = {

@@ -51,9 +51,9 @@ export default async function onRequest({ request, env }) {
     const imageStore = getStore(IMAGE_STORE);
     await imageStore.delete(key);
 
-    // 从元数据中移除对应条目
-    const metaStore = getStore(META_STORE);
-    const meta = await metaStore.get(META_KEY, { type: 'json' });
+    // 从元数据中移除对应条目（强一致读写，避免并发上传期间读到旧数据覆盖新记录）
+    const metaStore = getStore({ name: META_STORE, consistency: 'strong' });
+    const meta = await metaStore.get(META_KEY, { type: 'json', consistency: 'strong' });
     if (meta) {
       const before = (meta.pc || []).length + (meta.mobile || []).length;
       meta.pc = (meta.pc || []).filter((img) => img.src !== key);

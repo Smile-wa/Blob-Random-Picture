@@ -15,8 +15,9 @@ export default async function onRequest() {
   let dynamic = { pc: [], mobile: [] };
 
   try {
-    const store = getStore(META_STORE);
-    const meta = await store.get(META_KEY, { type: 'json' });
+    // 强一致读取：上传/删除后管理页刷新立即可见最新列表
+    const store = getStore({ name: META_STORE, consistency: 'strong' });
+    const meta = await store.get(META_KEY, { type: 'json', consistency: 'strong' });
     if (meta && Array.isArray(meta.pc) && Array.isArray(meta.mobile)) {
       dynamic = { pc: meta.pc, mobile: meta.mobile };
     }
