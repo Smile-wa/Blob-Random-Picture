@@ -110,9 +110,10 @@ async function generateMetadata() {
   // 使用非点号开头的目录名，避免部分静态托管环境忽略 dotfile 导致缩略图 404
   const thumbDir = path.join(rootDir, 'thumbnails');
 
+  // 目录不存在时（如全新克隆且暂无图片）自动创建，图库为空是合法状态
   if (!fs.existsSync(rootDir)) {
-    console.error('❌ public/images directory not found');
-    process.exit(1);
+    await fsp.mkdir(rootDir, { recursive: true });
+    console.warn('⚠️ public/images 目录不存在，已自动创建（当前图库为空，可通过 /admin 上传或放入图片后重建）');
   }
 
   await fsp.mkdir(thumbDir, { recursive: true });
